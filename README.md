@@ -2,89 +2,118 @@
 
 ## Project Overview
 
-BigMart Sales Prediction is an end-to-end machine learning project that forecasts product-level sales for BigMart outlets. The project is organized as a structured ML pipeline with reusable modules for preprocessing, feature engineering, model training, and evaluation, while retaining notebooks for exploratory analysis.
+This project builds an end-to-end machine learning solution to predict retail sales for BigMart products across outlets. It includes modular data preparation, feature engineering, pipeline-based preprocessing, model training, hyperparameter tuning, and evaluation with reproducible artifacts.
 
-## Problem Statement
+## Business Problem
 
-Retail teams need reliable sales estimates to optimize inventory, pricing, and outlet-level planning. This project predicts Item Outlet Sales using product and store attributes, and compares multiple regression models to select the best-performing approach.
+Retail forecasting directly affects inventory planning, stock replenishment, pricing strategy, and revenue optimization. Inaccurate forecasts can cause overstocking or stockouts, both of which increase cost and reduce customer satisfaction. This project addresses that by predicting `Item_Outlet_Sales` using product and outlet attributes.
 
 ## Dataset Description
 
-The training data is expected at:
+The dataset is loaded from:
 
-data/raw/bigmart_train.csv
+`data/raw/bigmart_train.csv`
 
-Typical fields used in this project include:
+Key columns include:
 
-- Product features (for example: item type, item weight, MRP, fat content, visibility)
-- Outlet features (for example: outlet identifier, outlet size, outlet type, establishment year)
-- Target variable: Item Outlet Sales
+- Product-level features: `Item_Identifier`, `Item_Weight`, `Item_Fat_Content`, `Item_Visibility`, `Item_Type`, `Item_MRP`
+- Outlet-level features: `Outlet_Identifier`, `Outlet_Size`, `Outlet_Location_Type`, `Outlet_Type`, `Outlet_Establishment_Year`
+- Target column: `Item_Outlet_Sales`
 
 ## Exploratory Data Analysis
 
 EDA is performed in the exploration notebook and focuses on:
 
-- Missing value analysis across feature columns
-- Distribution analysis of target sales values
-- Basic quality checks such as duplicates and feature-level inconsistencies
-- Visual inspection of variable distributions and relationships
-
-Important visual outputs are exported to reports/visuals.
+- Data quality checks (null values, duplicates, inconsistent category labels)
+- Distribution analysis of the target variable and key numeric predictors
+- Category-wise sales behavior across outlet and item features
+- Exporting important visuals to `reports/visuals`
 
 ## Feature Engineering
 
-The pipeline applies reusable transformations from src/data_preprocessing.py and src/feature_engineering.py:
+Feature engineering is modularized in `src/feature_engineering.py` and applied before model pipeline preprocessing. Main transformations include:
 
-- Duplicate removal and missing value handling
-- Interpolation-based treatment for Item Weight and Item Visibility
-- Category normalization for Item Fat Content
-- Outlet Size imputation based on Outlet Type
-- Derived Outlet Age from Outlet Establishment Year
-- Categorical encoding with OrdinalEncoder
-- Feature selection for model-ready training data
+- Standardization of `Item_Fat_Content` labels (e.g., `LF`, `low fat` → `Low Fat`)
+- Group-based imputation of missing `Item_Weight` using `Item_Identifier` means
+- Creation of `Outlet_Age = current_year - Outlet_Establishment_Year`
+- Additional preprocessing from `src/data_preprocessing.py` for missing values and consistency handling
 
-## Models Used
+## Machine Learning Models
 
-The training pipeline evaluates the following regression algorithms:
+The training script compares multiple regression models:
 
-- Linear Regression
-- Decision Tree Regressor
-- Random Forest Regressor
+- `LinearRegression`
+- `DecisionTreeRegressor`
+- `RandomForestRegressor`
+- `GradientBoostingRegressor`
+- `XGBRegressor`
 
-Each model is evaluated on a train/test split using:
+All models are trained through a shared scikit-learn `Pipeline`:
+
+- `ColumnTransformer` for feature-type-specific preprocessing
+- `StandardScaler` for numerical columns
+- `OneHotEncoder(handle_unknown="ignore")` for categorical columns
+
+## Hyperparameter Tuning
+
+Advanced ensemble models are tuned using `RandomizedSearchCV`:
+
+- Models tuned: `RandomForestRegressor`, `GradientBoostingRegressor`, `XGBRegressor`
+- CV folds: `5`
+- Iterations: `20` (or full search space when combinations are fewer)
+- Selection objective: lowest RMSE (`neg_root_mean_squared_error`)
+
+Model-specific tuning spaces are driven by `config.yaml` under `model_parameters`.
+
+## Model Evaluation
+
+Evaluation is performed on a holdout test split and includes:
 
 - RMSE (Root Mean Squared Error)
-- R² Score
+- R² score
 
-The best model is selected automatically based on lowest RMSE.
+The best model is selected automatically using lowest RMSE.
 
-## Results
+## Cross Validation Results
 
-Latest run summary (from reports/training_metrics.json):
+Latest 5-fold cross-validation results for the selected best model:
 
-- Best Model: LinearRegression
-- RMSE: 1142.90
-- R² Score: 0.5194
+- RMSE mean: **1081.93**
+- RMSE std: **12.35**
+- R2 mean: **0.5974**
+- R2 std: **0.0120**
 
-Model artifacts are saved to:
+## Final Results
 
-- models/bigmart_model.pkl
-- models/encoders.joblib
-- models/feature_names.json
+Latest training run summary:
+
+- Best model: **XGBRegressor**
+- Test RMSE: **1023.96**
+- Test R2: **0.6142**
+
+Artifacts generated:
+
+- Trained pipeline: `models/bigmart_model.pkl`
+- Metrics report: `reports/training_metrics.json`
+- Feature list: `models/feature_names.json`
 
 ## Project Structure
 
 ```text
 bigmart-sales-prediction/
+├── config.yaml
 ├── data/
 │   ├── raw/
 │   │   └── bigmart_train.csv
 │   └── processed/
 ├── models/
+│   ├── bigmart_model.pkl
+│   └── feature_names.json
 ├── notebooks/
 │   └── bigmart_analysis.ipynb
 ├── reports/
 │   ├── training_metrics.json
+│   ├── evaluation_metrics.json
 │   └── visuals/
 ├── src/
 │   ├── data_preprocessing.py
@@ -97,30 +126,34 @@ bigmart-sales-prediction/
 
 ## How to Run the Project
 
-1) Install dependencies
+1. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-2) Ensure dataset is available at data/raw/bigmart_train.csv
-
-3) Train models and save best model
+2. Train with default configuration
 
 ```bash
 python src/train_model.py
 ```
 
-4) (Optional) Run evaluation and export plots
+3. Train using explicit config and dataset path
 
 ```bash
-python src/evaluate_model.py --input data/processed/big_mart_train_processed.csv --model models/bigmart_model.pkl
+python src/train_model.py --data_path data/raw/bigmart_train.csv --config config.yaml
+```
+
+4. Run model evaluation and visual export
+
+```bash
+python src/evaluate_model.py --input data/raw/bigmart_train.csv --model models/bigmart_model.pkl
 ```
 
 ## Future Improvements
 
-- Add robust hyperparameter tuning with GridSearchCV or Optuna
-- Use cross-validation based model selection in addition to holdout metrics
-- Add feature importance diagnostics and model explainability (SHAP)
-- Add automated tests and CI checks for pipeline reliability
-- Add experiment tracking for reproducible model comparisons
+- Add experiment tracking (MLflow/W&B) for versioned model comparison
+- Add robust outlier handling and target transformation experiments
+- Introduce stacked/blended ensembles and model explainability (SHAP)
+- Add automated unit/integration tests for pipeline reliability
+- Containerize the workflow and add CI/CD for reproducible deployment

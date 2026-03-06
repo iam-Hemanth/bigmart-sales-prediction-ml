@@ -8,33 +8,35 @@ import joblib
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
-from sklearn.metrics import mean_absolute_error, r2_score
+from sklearn.metrics import r2_score, root_mean_squared_error
 from sklearn.model_selection import train_test_split
 
 try:
-    from .feature_engineering import encode_categorical_features, select_model_features, split_features_target
+    from .data_preprocessing import load_raw_data, preprocess_data
+    from .feature_engineering import engineer_features, split_features_target
 except ImportError:
-    from feature_engineering import encode_categorical_features, select_model_features, split_features_target
+    from data_preprocessing import load_raw_data, preprocess_data
+    from feature_engineering import engineer_features, split_features_target
 
 
 def evaluate(
-    processed_data_path: str | Path,
+    raw_data_path: str | Path,
     model_path: str | Path,
     report_path: str | Path,
     visuals_dir: str | Path,
 ) -> dict[str, float]:
-    data = pd.read_csv(processed_data_path)
-    encoded_data, _ = encode_categorical_features(data)
-    features, target = split_features_target(encoded_data)
-    selected_features = select_model_features(features)
+    raw_data = load_raw_data(raw_data_path)
+    processed_data = preprocess_data(raw_data)
+    engineered_data = engineer_features(processed_data)
+    features, target = split_features_target(engineered_data)
 
     model = joblib.load(model_path)
 
-    x_train, x_test, y_train, y_test = train_test_split(selected_features, target, test_size=0.2, random_state=42)
+    _, x_test, _, y_test = train_test_split(features, target, test_size=0.2, random_state=42)
     predictions = model.predict(x_test)
 
     metrics = {
-        "mae": float(mean_absolute_error(y_test, predictions)),
+        "rmse": float(root_mean_squared_error(y_test, predictions)),
         "r2": float(r2_score(y_test, predictions)),
     }
 
@@ -48,7 +50,7 @@ def evaluate(
         y_true=y_test,
         y_pred=predictions,
         visuals_dir=visuals_dir,
-        full_dataset=encoded_data,
+        full_dataset=engineered_data,
     )
     return metrics
 
@@ -96,10 +98,14 @@ def export_visualizations(
     plt.savefig(output_dir / "residual_distribution.png", dpi=200)
     plt.close()
 
-    if hasattr(model, "feature_importances_"):
-        importances = pd.Series(model.feature_importances_, index=features.columns).sort_values(ascending=False)
+    model_step = model.named_steps.get("model") if hasattr(model, "named_steps") else model
+    preprocessor = model.named_steps.get("preprocessor") if hasattr(model, "named_steps") else None
+
+    if hasattr(model_step, "feature_importances_") and preprocessor is not None:
+        transformed_feature_names = preprocessor.get_feature_names_out()
+        importances = pd.Series(model_step.feature_importances_, index=transformed_feature_names).sort_values(ascending=False)
         plt.figure(figsize=(9, 5))
-        sns.barplot(x=importances.values, y=importances.index)
+        sns.barplot(x=importances.head(20).values, y=importances.head(20).index)
         plt.title("Feature Importance")
         plt.xlabel("Importance")
         plt.ylabel("Feature")
@@ -112,8 +118,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate trained BigMart model and export visuals")
     parser.add_argument(
         "--input",
-        default="data/processed/big_mart_train_processed.csv",
-        help="Path to processed CSV file",
+        default="data/raw/bigmart_train.csv",
+        help="Path to raw CSV file",
     )
     parser.add_argument("--model", default="models/bigmart_model.pkl", help="Path to trained model")
     parser.add_argument(
@@ -129,7 +135,7 @@ def main() -> None:
     args = parser.parse_args()
 
     metrics = evaluate(
-        processed_data_path=args.input,
+        raw_data_path=args.input,
         model_path=args.model,
         report_path=args.metrics_output,
         visuals_dir=args.visuals_dir,

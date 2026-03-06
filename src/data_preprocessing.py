@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -16,13 +15,6 @@ def preprocess_data(data: pd.DataFrame, current_year: int | None = None) -> pd.D
     processed = data.copy()
     processed = processed.drop_duplicates().reset_index(drop=True)
 
-    if "Item_Weight" in processed.columns:
-        processed["Item_Weight_interpolate"] = processed["Item_Weight"].interpolate(method="linear")
-        processed["Item_Weight_interpolate"] = processed["Item_Weight_interpolate"].fillna(
-            processed["Item_Weight_interpolate"].median()
-        )
-        processed = processed.drop(columns=["Item_Weight"])
-
     if {"Outlet_Size", "Outlet_Type"}.issubset(processed.columns):
         outlet_mode = (
             processed.groupby("Outlet_Type")["Outlet_Size"]
@@ -32,11 +24,6 @@ def preprocess_data(data: pd.DataFrame, current_year: int | None = None) -> pd.D
         missing_size = processed["Outlet_Size"].isna()
         processed.loc[missing_size, "Outlet_Size"] = processed.loc[missing_size, "Outlet_Type"].map(outlet_mode)
 
-    if "Item_Fat_Content" in processed.columns:
-        processed["Item_Fat_Content"] = processed["Item_Fat_Content"].replace(
-            {"Low Fat": "LF", "low fat": "LF", "reg": "Regular"}
-        )
-
     if "Item_Visibility" in processed.columns:
         processed["Item_Visibility_interpolate"] = (
             processed["Item_Visibility"].replace(0, np.nan).interpolate(method="linear")
@@ -45,14 +32,6 @@ def preprocess_data(data: pd.DataFrame, current_year: int | None = None) -> pd.D
             processed["Item_Visibility_interpolate"].median()
         )
         processed = processed.drop(columns=["Item_Visibility"])
-
-    if "Item_Identifier" in processed.columns:
-        processed["Item_Identifier"] = processed["Item_Identifier"].astype(str).str[:2]
-
-    if "Outlet_Establishment_Year" in processed.columns:
-        final_year = current_year if current_year is not None else datetime.today().year
-        processed["Outlet_age"] = final_year - processed["Outlet_Establishment_Year"]
-        processed = processed.drop(columns=["Outlet_Establishment_Year"])
 
     return processed
 
