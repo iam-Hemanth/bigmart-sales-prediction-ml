@@ -1,9 +1,12 @@
 # BigMart Sales Prediction
+
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue)](https://www.python.org/)
 [![ML](https://img.shields.io/badge/Model-XGBoost-orange)](https://xgboost.readthedocs.io/)
 [![Pandas](https://img.shields.io/badge/Library-Pandas-ipp)](https://pandas.pydata.org/)
 
 This is a machine learning project that predicts product sales for BigMart stores.
+
+---
 
 ## What this project does
 
